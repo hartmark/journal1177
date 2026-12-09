@@ -1,0 +1,19 @@
+# docker compose up -d   (or podman compose); settings in .env (see .env.example).
+services:
+  journal1177:
+    build: .
+    image: localhost/journal1177:latest
+    env_file: .env
+    ports:
+      - "${JOURNAL_PORT:-127.0.0.1:8080}:8080"
+    volumes:
+      # The container runs as uid 1000 (node); the folder must be writable for it.
+      # With rootless podman, `userns_mode: keep-id` maps it to your own user.
+      - "${JOURNAL_HOST_DIR:-./data}:/data"
+    read_only: true
+    tmpfs: [/tmp, /home/node]
+    shm_size: 1g
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 2g
+    restart: unless-stopped

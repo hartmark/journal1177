@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Journal från 1177</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d2422; --muted: #5a6663; --bg: #f7f7f4; --card: #fff; --accent: #1f5d8c; --line: #d9dedb; --bad: #a3271f; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6ebe8; --muted: #9aa6a2; --bg: #141816; --card: #1c211f; --accent: #6fb1e6; --line: #313935; --bad: #f08a80; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  main.wide { max-width: 82rem; }
+  nav.tabs { display: flex; gap: .4rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
+  nav.tabs button { background: transparent; color: var(--muted); border: 0; border-bottom: 3px solid transparent; border-radius: 0; min-height: 44px; padding: .4rem .8rem; }
+  nav.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+  .toolbar select, .toolbar input { min-height: 44px; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; }
+  .toolbar input { flex: 1 1 14rem; }
+  .reader { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+  ul.entries { list-style: none; margin: 0; padding: 0; max-height: calc(100vh - 13rem); overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  ul.entries li.year { position: sticky; top: 0; background: var(--card); font-weight: 700; padding: .4rem .8rem; border-bottom: 1px solid var(--line); }
+  ul.entries button { display: block; width: 100%; text-align: left; background: transparent; color: var(--fg); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: .55rem .8rem; font-weight: 400; min-height: 0; }
+  ul.entries button[aria-current="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  ul.entries .meta { display: block; font-size: .82rem; color: var(--muted); }
+  ul.entries .title { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .viewer { border: 1px solid var(--line); border-radius: 12px; background: var(--card); min-height: 60vh; display: flex; flex-direction: column; }
+  .viewer header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
+  .viewer header b { overflow-wrap: anywhere; }
+  .viewer iframe { flex: 1; width: 100%; min-height: calc(100vh - 17rem); border: 0; padding: 12px 16px; background: #fff; border-radius: 0 0 12px 12px; }
+  .viewer .empty { padding: 2rem 1rem; color: var(--muted); text-align: center; }
+  #back { display: none; }
+  .count { color: var(--muted); font-size: .9rem; margin: 0 0 .5rem; }
+  @media (max-width: 860px) {
+    .reader { grid-template-columns: minmax(0, 1fr); }
+    .reader.open ul.entries, .reader.open .count { display: none; }
+    .reader:not(.open) .viewer { display: none; }
+    #back { display: inline-flex; }
+    ul.entries { max-height: none; }
+  }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  p.lead { color: var(--muted); margin: 0 0 1.25rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+  button, a.button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .5rem 1.1rem; border-radius: 8px;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  button.secondary, a.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+  .qr { display: block; width: min(260px, 70vw); height: auto; margin: .5rem auto; background: #fff; padding: 8px; border-radius: 8px; image-rendering: pixelated; }
+  .state { font-weight: 600; }
+  .error { color: var(--bad); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; text-align: center; margin-top: .75rem; }
+  .stats div { border: 1px solid var(--line); border-radius: 8px; padding: .5rem; }
+  .stats b { display: block; font-size: 1.4rem; }
+  .stats span { color: var(--muted); font-size: .85rem; }
+  ol.log { margin: 0; padding-left: 1.2rem; max-height: 22rem; overflow: auto; font-size: .9rem; color: var(--muted); }
+  ol.log li { overflow-wrap: anywhere; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main id="main">
+  <h1>Journal från 1177</h1>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tabRead" aria-selected="true">Läs journalen</button>
+    <button role="tab" id="tabFetch" aria-selected="false">Hämta från 1177</button>
+  </nav>
+
+  <div id="readView">
+    <div class="toolbar">
+      <select id="person" aria-label="Journal"></select>
+      <select id="category" aria-label="Typ"><option value="">Alla typer</option></select>
+      <input id="search" type="search" placeholder="Sök i journalen" aria-label="Sök i journalen">
+    </div>
+    <p class="count" id="count"></p>
+    <div class="reader" id="reader">
+      <ul class="entries" id="entries"></ul>
+      <section class="viewer" id="viewer">
+        <header><button class="secondary" id="back">Tillbaka</button><b id="viewTitle"></b><a class="button secondary hidden" id="viewPdf" target="_blank" rel="noopener">Öppna PDF</a></header>
+        <div class="empty" id="viewEmpty">Välj en journaluppgift i listan.</div>
+        <iframe id="frame" class="hidden" sandbox="" referrerpolicy="no-referrer" title="Journaluppgift"></iframe>
+      </section>
+    </div>
+    <p class="empty hidden" id="noJournals">Inga journaler hämtade än. Gå till <b>Hämta från 1177</b>.</p>
+  </div>
+
+  <div id="fetchView" class="hidden">
+  <p class="lead">Logga in med BankID. Alla journaluppgifter laddas ner, en mapp per personnummer, både som PDF och HTML. Det som redan finns hämtas inte igen.</p>
+
+  <section class="card" id="idle">
+    <p class="state" id="stateText">Ingen körning pågår.</p>
+    <p class="error hidden" id="errorText"></p>
+    <div class="row">
+      <button id="start">Logga in och hämta</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="login">
+    <p class="state">Skanna QR-koden med BankID-appen</p>
+    <img class="qr" id="qr" alt="QR-kod för BankID">
+    <div class="row">
+      <button class="secondary" id="sameDevice">BankID på den här enheten</button>
+      <a class="button hidden" id="openBankId" href="#">Öppna BankID</a>
+      <button class="secondary" id="cancelLogin">Avbryt</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="running">
+    <p class="state" id="runningText">Hämtar journalen…</p>
+    <div class="stats">
+      <div><b id="saved">0</b><span>nya filer</span></div>
+      <div><b id="skipped">0</b><span>fanns redan</span></div>
+      <div><b id="failed">0</b><span>misslyckades</span></div>
+    </div>
+    <div class="row"><button class="secondary" id="cancelRun">Avbryt</button></div>
+  </section>
+
+  <section class="card">
+    <p class="state">Logg</p>
+    <ol class="log" id="log"></ol>
+  </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const post = path => fetch(path, { method: 'POST', headers: { 'X-Journal': '1' } }).then(r => r.json())
+const LABEL = { idle: 'Ingen körning pågår.', done: 'Klart.', failed: 'Körningen misslyckades.', cancelled: 'Avbruten.', starting: 'Öppnar 1177…' }
+let qrTimer = null
+function show(status) {
+  const s = status.state
+  const login = s === 'login', running = s === 'collecting' || s === 'exploring' || s === 'starting'
+  $('idle').classList.toggle('hidden', login || running)
+  $('login').classList.toggle('hidden', !login)
+  $('running').classList.toggle('hidden', !running)
+  $('stateText').textContent = LABEL[s] || s
+  $('runningText').textContent = s === 'starting' ? 'Öppnar 1177…' : s === 'exploring' ? 'Inloggad (felsökningsläge).' : 'Hämtar journalen…'
+  const err = s === 'failed' ? (status.log.at(-1)?.text || '') : ''
+  $('errorText').textContent = err; $('errorText').classList.toggle('hidden', !err)
+  $('start').textContent = s === 'idle' ? 'Logga in och hämta' : 'Kör igen'
+  if (status.launchUrl) { $('openBankId').href = status.launchUrl; $('openBankId').classList.remove('hidden'); $('sameDevice').classList.add('hidden'); $('qr').classList.add('hidden') }
+  else { $('openBankId').classList.add('hidden'); $('sameDevice').classList.remove('hidden'); $('qr').classList.remove('hidden') }
+  $('saved').textContent = status.progress.saved; $('skipped').textContent = status.progress.skipped; $('failed').textContent = status.progress.failed
+  const log = $('log'); log.replaceChildren(...status.log.slice().reverse().map(line => {
+    const li = document.createElement('li'); li.textContent = `${new Date(line.at).toLocaleTimeString('sv-SE')} ${line.text}`; return li
+  }))
+  if (login && !qrTimer) { refreshQr(); qrTimer = setInterval(refreshQr, 1000) }
+  if (!login && qrTimer) { clearInterval(qrTimer); qrTimer = null }
+}
+function refreshQr() {
+  const img = new Image()
+  img.onload = () => { $('qr').src = img.src }
+  img.src = `/api/qr.png?t=${Date.now()}`
+}
+async function poll() {
+  try { show(await (await fetch('/api/status')).json()) } catch { /* next tick */ }
+}
+$('start').onclick = async () => { $('start').disabled = true; try { show(await post('/api/start')) } finally { $('start').disabled = false } }
+$('sameDevice').onclick = async () => {
+  $('sameDevice').disabled = true
+  try {
+    const result = await post('/api/same-device')
+    if (result.launchUrl) { $('openBankId').href = result.launchUrl; $('openBankId').classList.remove('hidden'); window.location.href = result.launchUrl }
+  } finally { $('sameDevice').disabled = false }
+}
+$('cancelLogin').onclick = $('cancelRun').onclick = async () => show(await post('/api/cancel'))
+poll(); setInterval(poll, 1500)
+
+// Reading
+const state = { journals: [], entries: [], person: null, current: null }
+const fmtDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+function tab(name) {
+  const read = name === 'read'
+  $('tabRead').setAttribute('aria-selected', read); $('tabFetch').setAttribute('aria-selected', !read)
+  $('readView').classList.toggle('hidden', !read); $('fetchView').classList.toggle('hidden', read)
+  $('main').classList.toggle('wide', read)
+  if (read) loadJournals()
+}
+$('tabRead').onclick = () => tab('read')
+$('tabFetch').onclick = () => tab('fetch')
+async function loadJournals() {
+  state.journals = await (await fetch('/api/journals')).json()
+  const none = !state.journals.length
+  $('noJournals').classList.toggle('hidden', !none); $('reader').classList.toggle('hidden', none)
+  $('person').replaceChildren(...state.journals.map(j => new Option(`${j.personnummer} (${j.entries})`, j.personnummer)))
+  $('person').classList.toggle('hidden', state.journals.length < 2)
+  if (none) return
+  if (!state.journals.some(j => j.personnummer === state.person)) state.person = state.journals[0].personnummer
+  $('person').value = state.person
+  await loadEntries()
+}
+let searchTimer = null
+async function loadEntries() {
+  const q = $('search').value.trim()
+  const url = `/api/journals/${encodeURIComponent(state.person)}` + (q.length >= 2 ? `?q=${encodeURIComponent(q)}` : '')
+  state.entries = await (await fetch(url)).json()
+  const categories = [...new Set(state.entries.map(e => e.category))].sort((a, b) => a.localeCompare(b, 'sv'))
+  const chosen = $('category').value
+  $('category').replaceChildren(new Option('Alla typer', ''), ...categories.map(c => new Option(c, c)))
+  $('category').value = categories.includes(chosen) ? chosen : ''
+  renderList()
+}
+function renderList() {
+  const cat = $('category').value
+  const shown = state.entries.filter(e => !cat || e.category === cat)
+  $('count').textContent = `${shown.length} journaluppgifter`
+  const items = []; let year = null
+  for (const e of shown) {
+    const y = (e.date || '').slice(0, 4)
+    if (y !== year) { year = y; const li = document.createElement('li'); li.className = 'year'; li.textContent = y || 'Utan datum'; items.push(li) }
+    const li = document.createElement('li'), b = document.createElement('button')
+    const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = `${fmtDate(e.date)} · ${e.category}`
+    const title = document.createElement('span'); title.className = 'title'; title.textContent = e.title || e.category
+    const unit = document.createElement('span'); unit.className = 'meta'; unit.textContent = e.unit
+    b.append(meta, title, unit); b.onclick = () => open(e)
+    if (state.current === e.id) b.setAttribute('aria-current', 'true')
+    li.append(b); items.push(li)
+  }
+  $('entries').replaceChildren(...items)
+}
+function open(e) {
+  state.current = e.id
+  const base = `/api/journals/${encodeURIComponent(state.person)}/${e.id}`
+  $('viewTitle').textContent = `${fmtDate(e.date)} · ${e.title || e.category}`
+  $('viewPdf').href = `${base}.pdf`; $('viewPdf').classList.toggle('hidden', !e.pdf)
+  $('viewEmpty').classList.toggle('hidden', e.html); $('viewEmpty').textContent = e.html ? '' : 'Bara PDF finns för den här uppgiften.'
+  $('frame').classList.toggle('hidden', !e.html)
+  if (e.html) $('frame').src = `${base}.html`
+  $('reader').classList.add('open')
+  renderList()
+}
+$('back').onclick = () => $('reader').classList.remove('open')
+$('person').onchange = () => { state.person = $('person').value; state.current = null; $('reader').classList.remove('open'); loadEntries() }
+$('category').onchange = renderList
+$('search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadEntries, 300) }
+tab('read')
+</script>
+</body>
+</html>

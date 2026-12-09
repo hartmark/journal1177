@@ -1,0 +1,64 @@
+/**
+ * A journal entry's HTML (1177's detail view) as a standalone document and a text PDF. Rendering
+ * happens in a separate browser context with JavaScript off and every request refused, so nothing
+ * in the entry can run or reach the network.
+ */
+
+const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+/** The detail view without scripts, controls or inline handlers. */
+export function cleanPartial(html) {
+  return String(html || '')
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<(button|form|select|textarea|iframe|object|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(input|link|meta|embed|base)\b[^>]*>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(href|src)\s*=\s*("\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '')
+}
+
+const STYLE = `
+@page { size: A4; margin: 16mm 15mm 18mm; }
+* { box-sizing: border-box; }
+body { font: 10.5pt/1.45 "DejaVu Sans", "Liberation Sans", Arial, sans-serif; color: #111; margin: 0; }
+header { border-bottom: 1.5px solid #333; padding-bottom: 6px; margin-bottom: 14px; }
+header h1 { font-size: 15pt; margin: 0 0 6px; }
+header dl { display: grid; grid-template-columns: max-content 1fr; gap: 1px 14px; margin: 0; font-size: 9.5pt; }
+header dt { color: #555; } header dd { margin: 0; }
+main h1, main h2, main h3 { font-size: 12pt; margin: 12px 0 4px; }
+main h4, main .detail-title { font-size: 10pt; text-transform: uppercase; letter-spacing: .02em; margin: 12px 0 2px; color: #333; }
+main dl { margin: 0; } main dt { font-weight: 600; margin-top: 6px; } main dd { margin: 0 0 4px; }
+main p { margin: 2px 0 6px; white-space: pre-wrap; }
+main table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 9.5pt; }
+main th, main td { border: 1px solid #bbb; padding: 3px 5px; text-align: left; vertical-align: top; }
+main img, main svg { display: none; }
+[hidden], .iu-sr-only, .sr-only { display: none !important; }
+`
+
+/** The standalone HTML file: a header with the entry's facts, then 1177's detail view. */
+export function entryDocument({ personnummer, date, category, title, unit, id, fetchedAt }, partial) {
+  const facts = [['Personnummer', personnummer], ['Datum', date], ['Typ', category], ['Rubrik', title], ['Vårdenhet', unit], ['Hämtad från 1177 Journalen', fetchedAt], ['Id', id]]
+    .filter(([, value]) => value)
+    .map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join('')
+  return `<!doctype html>
+<html lang="sv"><head><meta charset="utf-8"><title>${escape(`${date} ${category} ${title}`)}</title>
+<style>${STYLE}</style></head>
+<body><header><h1>${escape(title || category)}</h1><dl>${facts}</dl></header>
+<main>${cleanPartial(partial)}</main></body></html>
+`
+}
+
+/** A renderer on the same browser: one context, JavaScript off, no network. */
+export async function createRenderer(browser) {
+  const context = await browser.newContext({ javaScriptEnabled: false, locale: 'sv-SE', offline: true })
+  await context.route('**/*', route => route.abort())
+  const page = await context.newPage()
+  return {
+    async pdf(html) {
+      await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 20_000 })
+      return page.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true,
+        displayHeaderFooter: true, headerTemplate: '<span></span>',
+        footerTemplate: '<div style="font-size:8px;width:100%;text-align:center;color:#666">Sida <span class="pageNumber"></span> av <span class="totalPages"></span></div>' })
+    },
+    close: () => context.close().catch(() => {}),
+  }
+}

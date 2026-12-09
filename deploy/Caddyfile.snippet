@@ -1,0 +1,8 @@
+# Caddy in front, with its own basic auth (then BASIC_AUTH_* can stay empty).
+# Hash a password with: caddy hash-password
+journal.example.org {
+	basic_auth {
+		you $2a$14$replace-with-your-hash
+	}
+	reverse_proxy 127.0.0.1:8080
+}

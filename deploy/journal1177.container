@@ -1,0 +1,34 @@
+# Podman Quadlet example: ~/.config/containers/systemd/journal1177.container, then
+#   podman build -t localhost/journal1177:latest .
+#   systemctl --user daemon-reload && systemctl --user start journal1177
+# Settings come from the EnvironmentFile (see .env.example); change the Volume to your folder.
+[Unit]
+Description=1177 journal downloader
+
+[Container]
+ContainerName=journal1177
+Image=localhost/journal1177:latest
+EnvironmentFile=%h/.config/journal1177/.env
+# Your folder for the journals, mounted where the image saves (JOURNAL_DIR=/data).
+# If it lives inside a FUSE mount (rclone and the like), mount the FUSE mount's root and set
+# JOURNAL_DIR to the subfolder instead: a bind of a subfolder can be left behind when the
+# FUSE file system replaces that folder.
+Volume=%h/journal1177-data:/data
+PublishPort=127.0.0.1:8080:8080
+UserNS=keep-id
+ReadOnly=true
+Tmpfs=/tmp
+Tmpfs=/home/node
+ShmSize=1g
+NoNewPrivileges=true
+DropCapability=ALL
+PodmanArgs=--memory=2g --pids-limit=1024
+HealthCmd=node -e "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+HealthInterval=60s
+
+[Service]
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
