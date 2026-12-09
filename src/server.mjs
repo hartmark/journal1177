@@ -2,6 +2,7 @@ import { createServer as createHttpServer } from 'node:http'
 import { createReadStream } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { timingSafeEqual, createHash } from 'node:crypto'
+import { withScreenStyle } from './render.mjs'
 
 const PAGE = new URL('../public/index.html', import.meta.url)
 const same = (a, b) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest())
@@ -78,6 +79,8 @@ export function createServer(session, { origin = null, library = null, auth = nu
         if (match[2] === 'html') {
           // A saved entry is inert: no scripts, no requests, sandboxed even when opened directly.
           headers('text/html; charset=utf-8', { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" })
+          res.end(withScreenStyle(await readFile(found.path, 'utf8')))
+          return
         } else {
           headers('application/pdf', { 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(found.name)}` })
         }

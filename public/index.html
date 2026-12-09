@@ -11,34 +11,29 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
-  main.wide { max-width: 82rem; }
+  main.wide { max-width: 52rem; }
   nav.tabs { display: flex; gap: .4rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
   nav.tabs button { background: transparent; color: var(--muted); border: 0; border-bottom: 3px solid transparent; border-radius: 0; min-height: 44px; padding: .4rem .8rem; }
   nav.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
   .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
   .toolbar select, .toolbar input { min-height: 44px; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; }
   .toolbar input { flex: 1 1 14rem; }
-  .reader { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
-  ul.entries { list-style: none; margin: 0; padding: 0; max-height: calc(100vh - 13rem); overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  ul.entries { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
   ul.entries li.year { position: sticky; top: 0; background: var(--card); font-weight: 700; padding: .4rem .8rem; border-bottom: 1px solid var(--line); }
   ul.entries button { display: block; width: 100%; text-align: left; background: transparent; color: var(--fg); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: .55rem .8rem; font-weight: 400; min-height: 0; }
   ul.entries button[aria-current="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
   ul.entries .meta { display: block; font-size: .82rem; color: var(--muted); }
   ul.entries .title { display: block; font-weight: 600; overflow-wrap: anywhere; }
-  .viewer { border: 1px solid var(--line); border-radius: 12px; background: var(--card); min-height: 60vh; display: flex; flex-direction: column; }
-  .viewer header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
-  .viewer header b { overflow-wrap: anywhere; }
-  .viewer iframe { flex: 1; width: 100%; min-height: calc(100vh - 17rem); border: 0; padding: 12px 16px; background: #fff; border-radius: 0 0 12px 12px; }
+  /* An opened entry covers the whole window; the cross (or Esc, or Back) closes it. */
+  .viewer { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; }
+  .viewer:not(.open) { display: none; }
+  .viewer header { display: flex; gap: .5rem; align-items: center; padding: .4rem .5rem .4rem .9rem; border-bottom: 1px solid var(--line); background: var(--card); }
+  .viewer header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .viewer header a.button { min-height: 40px; padding: .3rem .8rem; }
+  #close { flex: none; width: 44px; min-height: 44px; padding: 0; font-size: 1.6rem; line-height: 1; background: transparent; color: var(--fg); border: 0; }
+  .viewer iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
   .viewer .empty { padding: 2rem 1rem; color: var(--muted); text-align: center; }
-  #back { display: none; }
-  .count { color: var(--muted); font-size: .9rem; margin: 0 0 .5rem; }
-  @media (max-width: 860px) {
-    .reader { grid-template-columns: minmax(0, 1fr); }
-    .reader.open ul.entries, .reader.open .count { display: none; }
-    .reader:not(.open) .viewer { display: none; }
-    #back { display: inline-flex; }
-    ul.entries { max-height: none; }
-  }
+  body.viewing { overflow: hidden; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   p.lead { color: var(--muted); margin: 0 0 1.25rem; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
@@ -77,8 +72,8 @@
     <div class="reader" id="reader">
       <ul class="entries" id="entries"></ul>
       <section class="viewer" id="viewer">
-        <header><button class="secondary" id="back">Tillbaka</button><b id="viewTitle"></b><a class="button secondary hidden" id="viewPdf" target="_blank" rel="noopener">Öppna PDF</a></header>
-        <div class="empty" id="viewEmpty">Välj en journaluppgift i listan.</div>
+        <header><b id="viewTitle"></b><a class="button secondary hidden" id="viewPdf" target="_blank" rel="noopener">PDF</a><button id="close" aria-label="Stäng">×</button></header>
+        <div class="empty hidden" id="viewEmpty"></div>
         <iframe id="frame" class="hidden" sandbox="" referrerpolicy="no-referrer" title="Journaluppgift"></iframe>
       </section>
     </div>
@@ -224,13 +219,32 @@ function open(e) {
   $('viewTitle').textContent = `${fmtDate(e.date)} · ${e.title || e.category}`
   $('viewPdf').href = `${base}.pdf`; $('viewPdf').classList.toggle('hidden', !e.pdf)
   $('viewEmpty').classList.toggle('hidden', e.html); $('viewEmpty').textContent = e.html ? '' : 'Bara PDF finns för den här uppgiften.'
-  $('frame').classList.toggle('hidden', !e.html)
-  if (e.html) $('frame').src = `${base}.html`
-  $('reader').classList.add('open')
+  setFrame(e.html ? `${base}.html` : null)
+  if (!$('viewer').classList.contains('open')) history.pushState({ entry: e.id }, '')
+  $('viewer').classList.add('open'); document.body.classList.add('viewing')
   renderList()
+  $('close').focus()
 }
-$('back').onclick = () => $('reader').classList.remove('open')
-$('person').onchange = () => { state.person = $('person').value; state.current = null; $('reader').classList.remove('open'); loadEntries() }
+// A fresh iframe per entry: navigating an existing one would add entries to the page's history,
+// and Back (or the cross) would then step through those instead of closing the entry.
+function setFrame(src) {
+  const frame = document.createElement('iframe')
+  frame.id = 'frame'; frame.title = 'Journaluppgift'
+  frame.setAttribute('sandbox', ''); frame.setAttribute('referrerpolicy', 'no-referrer')
+  if (src) frame.src = src; else frame.className = 'hidden'
+  $('frame').replaceWith(frame)
+}
+// Closing goes back in history, so the phone's Back button closes the entry too.
+function closeViewer() { if ($('viewer').classList.contains('open')) history.back() }
+function hideViewer() {
+  $('viewer').classList.remove('open'); document.body.classList.remove('viewing')
+  setFrame(null)
+  document.querySelector('ul.entries button[aria-current="true"]')?.focus()
+}
+window.addEventListener('popstate', () => { if ($('viewer').classList.contains('open')) hideViewer() })
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeViewer() })
+$('close').onclick = closeViewer
+$('person').onchange = () => { state.person = $('person').value; state.current = null; closeViewer(); loadEntries() }
 $('category').onchange = renderList
 $('search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadEntries, 300) }
 tab('read')

@@ -18,3 +18,15 @@ test('the entry document escapes its header facts', () => {
   assert.ok(html.includes('A &amp; B'))
   assert.ok(html.includes('<main><p>ok</p></main>'))
 })
+
+test('the screen style follows dark mode on screen only and is added once', async () => {
+  const { withScreenStyle, SCREEN_STYLE } = await import('../src/render.mjs')
+  assert.match(SCREEN_STYLE, /@media screen and \(prefers-color-scheme: dark\)/)
+  const old = '<!doctype html><html><head><style>x</style></head><body><p>a</p></body></html>'
+  const once = withScreenStyle(old)
+  assert.ok(once.includes('journal1177:screen</') || once.includes('journal1177:screen'))
+  assert.equal(withScreenStyle(once), once)
+  assert.ok(once.indexOf('journal1177:screen') < once.indexOf('</head>'))
+  const fresh = entryDocument({ date: '2026-01-01', category: 'A', title: 'B' }, '<p>c</p>')
+  assert.equal(withScreenStyle(fresh), fresh, 'new documents already carry it')
+})

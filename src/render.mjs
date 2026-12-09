@@ -16,6 +16,29 @@ export function cleanPartial(html) {
     .replace(/\s(href|src)\s*=\s*("\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '')
 }
 
+/**
+ * On screen, an entry follows the reader's light or dark theme (and leaves room at the edges);
+ * printed (the PDF) it stays black on white. Marked so it is added only once.
+ */
+export const SCREEN_STYLE = `/* journal1177:screen */
+:root { color-scheme: light dark; }
+@media screen { body { padding: 14px 16px 32px; max-width: 48rem; margin: 0 auto; } }
+@media screen and (prefers-color-scheme: dark) {
+  body { background: #141816; color: #e6ebe8; }
+  header { border-bottom-color: #6b7672; }
+  header dt, main h4, main .detail-title { color: #a9b4b0; }
+  main th, main td { border-color: #3a4440; }
+  a { color: #6fb1e6; }
+}`
+
+/** An entry saved before SCREEN_STYLE existed gets it when served. */
+export function withScreenStyle(html) {
+  const text = String(html)
+  if (text.includes('journal1177:screen')) return text
+  const style = `<style>${SCREEN_STYLE}</style>`
+  return /<\/head>/i.test(text) ? text.replace(/<\/head>/i, `${style}</head>`) : style + text
+}
+
 const STYLE = `
 @page { size: A4; margin: 16mm 15mm 18mm; }
 * { box-sizing: border-box; }
@@ -41,7 +64,7 @@ export function entryDocument({ personnummer, date, category, title, unit, id, f
     .map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join('')
   return `<!doctype html>
 <html lang="sv"><head><meta charset="utf-8"><title>${escape(`${date} ${category} ${title}`)}</title>
-<style>${STYLE}</style></head>
+<style>${STYLE}</style><style>${SCREEN_STYLE}</style></head>
 <body><header><h1>${escape(title || category)}</h1><dl>${facts}</dl></header>
 <main>${cleanPartial(partial)}</main></body></html>
 `
