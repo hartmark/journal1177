@@ -33,6 +33,22 @@
   #close { flex: none; width: 44px; min-height: 44px; padding: 0; font-size: 1.6rem; line-height: 1; background: transparent; color: var(--fg); border: 0; }
   .viewer iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
   .viewer .empty { padding: 2rem 1rem; color: var(--muted); text-align: center; }
+  .lab { flex: 1; overflow: auto; padding: 1rem; }
+  .lab > * { max-width: 48rem; margin-left: auto; margin-right: auto; }
+  .lab .summary { color: var(--muted); margin: 0 auto .75rem; }
+  .lab .summary b { color: var(--fg); font-size: 1.3rem; }
+  .lab svg { display: block; width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 1rem; }
+  .lab svg text { fill: var(--muted); font-size: 13px; }
+  .lab svg .band { fill: color-mix(in srgb, #2e9e5b 16%, transparent); }
+  .lab svg .grid { stroke: var(--line); }
+  .lab svg .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+  .lab svg circle { fill: var(--accent); }
+  .lab svg circle.bad { fill: var(--bad); }
+  .lab table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .lab th, .lab td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .lab th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+  .lab td.bad { color: var(--bad); font-weight: 600; }
+  .lab td button { min-height: 36px; padding: .2rem .7rem; font-weight: 500; }
   body.viewing { overflow: hidden; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   p.lead { color: var(--muted); margin: 0 0 1.25rem; }
@@ -74,7 +90,8 @@
       <section class="viewer" id="viewer">
         <header><b id="viewTitle"></b><a class="button secondary hidden" id="viewPdf" target="_blank" rel="noopener">PDF</a><button id="close" aria-label="Stäng">×</button></header>
         <div class="empty hidden" id="viewEmpty"></div>
-        <iframe id="frame" class="hidden" sandbox="" referrerpolicy="no-referrer" title="Journaluppgift"></iframe>
+        <iframe id="frame" class="hidden" sandbox="allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Journaluppgift"></iframe>
+        <div class="lab hidden" id="lab"></div>
       </section>
     </div>
     <p class="empty hidden" id="noJournals">Inga journaler hämtade än. Gå till <b>Hämta från 1177</b>.</p>
@@ -169,7 +186,7 @@ function tab(name) {
   $('tabRead').setAttribute('aria-selected', read); $('tabFetch').setAttribute('aria-selected', !read)
   $('readView').classList.toggle('hidden', !read); $('fetchView').classList.toggle('hidden', read)
   $('main').classList.toggle('wide', read)
-  if (read) loadJournals()
+  return read ? loadJournals() : Promise.resolve()
 }
 $('tabRead').onclick = () => tab('read')
 $('tabFetch').onclick = () => tab('fetch')
@@ -213,15 +230,28 @@ function renderList() {
   }
   $('entries').replaceChildren(...items)
 }
+// The viewer shows an entry or one analysis over time. Each step is a history entry, so Back (or Esc)
+// steps back; the cross closes the viewer whatever the depth. A lab link inside an entry navigates
+// the top window to #lab=<analysis>; that fragment navigation arrives here as a popstate.
+let depth = 0
+const SANDBOX = 'allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox'
+function entryRef(e) { return { id: e.id, date: e.date, title: e.title, category: e.category, html: e.html, pdf: e.pdf } }
 function open(e) {
+  const wasOpen = $('viewer').classList.contains('open')
+  depth = wasOpen ? depth + 1 : 1
+  history.pushState({ entry: entryRef(e), depth }, '', location.pathname + location.search)
+  showEntry(e)
+}
+function showViewer() { $('viewer').classList.add('open'); document.body.classList.add('viewing') }
+function showEntry(e) {
   state.current = e.id
   const base = `/api/journals/${encodeURIComponent(state.person)}/${e.id}`
   $('viewTitle').textContent = `${fmtDate(e.date)} · ${e.title || e.category}`
   $('viewPdf').href = `${base}.pdf`; $('viewPdf').classList.toggle('hidden', !e.pdf)
   $('viewEmpty').classList.toggle('hidden', e.html); $('viewEmpty').textContent = e.html ? '' : 'Bara PDF finns för den här uppgiften.'
+  $('lab').classList.add('hidden')
   setFrame(e.html ? `${base}.html` : null)
-  if (!$('viewer').classList.contains('open')) history.pushState({ entry: e.id }, '')
-  $('viewer').classList.add('open'); document.body.classList.add('viewing')
+  showViewer()
   renderList()
   $('close').focus()
 }
@@ -230,24 +260,121 @@ function open(e) {
 function setFrame(src) {
   const frame = document.createElement('iframe')
   frame.id = 'frame'; frame.title = 'Journaluppgift'
-  frame.setAttribute('sandbox', ''); frame.setAttribute('referrerpolicy', 'no-referrer')
+  frame.setAttribute('sandbox', SANDBOX); frame.setAttribute('referrerpolicy', 'no-referrer')
   if (src) frame.src = src; else frame.className = 'hidden'
   $('frame').replaceWith(frame)
 }
-// Closing goes back in history, so the phone's Back button closes the entry too.
-function closeViewer() { if ($('viewer').classList.contains('open')) history.back() }
+let labToken = 0
+async function showLab(name) {
+  const token = ++labToken
+  setFrame(null); $('viewPdf').classList.add('hidden'); $('viewEmpty').classList.add('hidden')
+  $('viewTitle').textContent = name; $('lab').replaceChildren(); $('lab').classList.remove('hidden')
+  showViewer(); $('close').focus()
+  let lab = null
+  try { lab = await (await fetch(`/api/journals/${encodeURIComponent(state.person)}/lab/${encodeURIComponent(name)}`)).json() } catch { lab = null }
+  if (token !== labToken) return
+  if (!lab?.results?.length) { $('lab').replaceChildren(el('p', 'summary', 'Inga sparade svar för den här analysen.')); return }
+  $('viewTitle').textContent = lab.name
+  const latest = lab.results.at(-1)
+  const summary = el('p', 'summary')
+  summary.append(`${lab.results.length} svar. Senast ${fmtDate(latest.date)}: `, el('b', '', latest.value.replace(/\s*\*\s*/g, ' ').trim()), lab.reference ? ` (referens ${lab.reference})` : '')
+  const parts = [summary]
+  const chart = labChart(lab)
+  if (chart) parts.push(chart)
+  const table = el('table'), head = el('tr')
+  for (const h of ['Datum', 'Resultat', 'Referens', '']) head.append(el('th', '', h))
+  table.append(head)
+  for (const r of lab.results.slice().reverse()) {
+    const tr = el('tr'), show = el('button', 'secondary', 'Visa')
+    show.onclick = () => open({ id: r.entry, date: r.date, title: r.title, category: '', html: true, pdf: true })
+    const action = el('td'); action.append(show)
+    tr.append(el('td', '', fmtDate(r.date)), el('td', r.abnormal ? 'bad' : '', r.value.replace(/\s*\*\s*/g, ' ').trim() + (r.abnormal ? ' *' : '')), el('td', '', r.reference), action)
+    table.append(tr)
+  }
+  parts.push(table)
+  $('lab').replaceChildren(...parts)
+}
+function el(tag, cls = '', text = '') { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n }
+function svg(tag, attrs = {}, text = '') {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v)
+  if (text) n.textContent = text
+  return n
+}
+// Values over time with the latest reference interval as a band; results outside it in red.
+function labChart(lab) {
+  const points = lab.results.filter(r => Number.isFinite(r.number)).map(r => ({ t: Date.parse(r.date + 'T12:00:00'), v: r.number, bad: r.abnormal, r }))
+  if (!points.length) return null
+  const ref = refRange(lab.reference)
+  const W = 640, H = 240, L = 48, R = 16, T = 14, B = 30
+  let lo = Math.min(...points.map(p => p.v), ref.low ?? Infinity), hi = Math.max(...points.map(p => p.v), ref.high ?? -Infinity)
+  if (lo === hi) { lo -= Math.abs(lo) * .2 || 1; hi += Math.abs(hi) * .2 || 1 }
+  // Round axis ends to a 1, 2 or 5 step, so the grid reads 3, 4, 5 … instead of 2,82, 4,06 …
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(f => f * mag).find(s => s >= raw)
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step
+  if (lo === Math.min(...points.map(p => p.v), ref.low ?? Infinity) && lo - step >= 0) lo -= step
+  if (hi === Math.max(...points.map(p => p.v), ref.high ?? -Infinity)) hi += step
+  const ticks = Math.round((hi - lo) / step)
+  let t0 = Math.min(...points.map(p => p.t)), t1 = Math.max(...points.map(p => p.t))
+  if (t0 === t1) { t0 -= 864e5 * 30; t1 += 864e5 * 30 }
+  const x = t => L + (t - t0) / (t1 - t0) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B)
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Graf över ${lab.name}` })
+  if (ref.low != null || ref.high != null) {
+    const top = y(Math.min(ref.high ?? hi, hi)), bottom = y(Math.max(ref.low ?? lo, lo))
+    root.append(svg('rect', { class: 'band', x: L, y: top, width: W - L - R, height: Math.max(0, bottom - top) }))
+  }
+  for (let i = 0; i <= ticks; i++) {
+    const v = lo + step * i
+    root.append(svg('line', { class: 'grid', x1: L, x2: W - R, y1: y(v), y2: y(v) }), svg('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmtNum(v)))
+  }
+  const y0 = new Date(t0).getFullYear(), y1 = new Date(t1).getFullYear(), every = Math.max(1, Math.ceil((y1 - y0 + 1) / 8))
+  for (let yr = y0; yr <= y1 + 1; yr += every) {
+    const t = Date.parse(`${yr}-01-01T00:00:00`)
+    if (t >= t0 && t <= t1) root.append(svg('line', { class: 'grid', x1: x(t), x2: x(t), y1: T, y2: H - B }), svg('text', { x: x(t), y: H - 10, 'text-anchor': 'middle' }, String(yr)))
+  }
+  if (y0 === y1 || points.length === 1) root.append(svg('text', { x: (L + W - R) / 2, y: H - 10, 'text-anchor': 'middle' }, fmtDate(points[0].r.date)))
+  if (points.length > 1) root.append(svg('polyline', { class: 'line', points: points.map(p => `${x(p.t)},${y(p.v)}`).join(' ') }))
+  for (const p of points) {
+    const c = svg('circle', { cx: x(p.t), cy: y(p.v), r: 4.5, class: p.bad ? 'bad' : '' })
+    c.append(svg('title', {}, `${fmtDate(p.r.date)}: ${p.r.value.replace(/\s*\*\s*/g, ' ').trim()}`))
+    root.append(c)
+  }
+  return root
+}
+function refRange(text) {
+  const t = String(text || '').replace(/\s+/g, '').replace(/,/g, '.')
+  let m = /^(-?\d+(?:\.\d+)?)[-–—](-?\d+(?:\.\d+)?)/.exec(t)
+  if (m) return { low: +m[1], high: +m[2] }
+  if ((m = /^(?:<|≤)(\d+(?:\.\d+)?)/.exec(t))) return { high: +m[1] }
+  if ((m = /^(?:>|≥)(\d+(?:\.\d+)?)/.exec(t))) return { low: +m[1] }
+  return {}
+}
+const fmtNum = v => (Math.round(v * 1000) / 1000).toLocaleString('sv-SE')
+// Closing goes back through every step the viewer added, so the list is left as it was.
+function closeViewer() { if ($('viewer').classList.contains('open')) { if (depth > 0) history.go(-depth); else { history.replaceState(null, '', location.pathname); hideViewer() } } }
 function hideViewer() {
+  depth = 0; labToken++
   $('viewer').classList.remove('open'); document.body.classList.remove('viewing')
-  setFrame(null)
+  setFrame(null); $('lab').classList.add('hidden')
   document.querySelector('ul.entries button[aria-current="true"]')?.focus()
 }
-window.addEventListener('popstate', () => { if ($('viewer').classList.contains('open')) hideViewer() })
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeViewer() })
+function route() {
+  const lab = /^#lab=(.+)$/.exec(location.hash)
+  if (lab && state.person) {
+    if (!history.state?.lab) { depth = $('viewer').classList.contains('open') ? depth + 1 : 0; history.replaceState({ lab: true, depth }, '') }
+    else depth = history.state.depth
+    return showLab(decodeURIComponent(lab[1]))
+  }
+  if (history.state?.entry) { depth = history.state.depth || 0; return showEntry(history.state.entry) }
+  if ($('viewer').classList.contains('open')) hideViewer()
+}
+window.addEventListener('popstate', route)
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('viewer').classList.contains('open')) { if (depth > 0) history.back(); else closeViewer() } })
 $('close').onclick = closeViewer
 $('person').onchange = () => { state.person = $('person').value; state.current = null; closeViewer(); loadEntries() }
 $('category').onchange = renderList
 $('search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadEntries, 300) }
-tab('read')
+tab('read').then(route)
 </script>
 </body>
 </html>

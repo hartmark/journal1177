@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
+import { labRows, analysisKey } from './lab.mjs'
 
 const PNR = /^\d{8}-\d{4}$/
 const ENTRY = /^[0-9a-f]{16}$/
@@ -12,7 +13,7 @@ const entryId = key => createHash('sha256').update(key).digest('hex').slice(0, 1
  * folder, so a request cannot name a path.
  */
 export class Library {
-  constructor(root) { this.root = resolve(root); this.texts = new Map() }
+  constructor(root) { this.root = resolve(root); this.texts = new Map(); this.labs = new Map() }
 
   async journals() {
     let names = []
@@ -50,12 +51,56 @@ export class Library {
     const index = await this.index(pnr)
     if (!index?.items) return null
     const key = Object.keys(index.items).find(k => !k.endsWith(':html') && entryId(k) === id)
-    const item = key && index.items[kind === 'html' ? `${key}:html` : key]
+    return key ? this.inside(pnr, index.items[kind === 'html' ? `${key}:html` : key]) : null
+  }
+
+  inside(pnr, item) {
     if (!item?.path || item.alias) return null
     const dir = resolve(this.root, pnr)
     const path = resolve(dir, item.path)
     if (!path.startsWith(dir + sep)) return null
     return { path, name: item.path.split('/').pop() }
+  }
+
+  /**
+   * Every saved result of one analysis, oldest first. The analysis is named by analysisKey(); names
+   * that share a valid NPU code with it (the same analysis renamed over the years) count as it too.
+   */
+  async lab(pnr, name) {
+    const index = await this.index(pnr)
+    if (!index?.items) return null
+    const wanted = analysisKey(name)
+    const all = []
+    for (const [key, item] of Object.entries(index.items)) {
+      if (!key.endsWith(':html')) continue
+      const base = index.items[key.slice(0, -5)]
+      const file = this.inside(pnr, item)
+      if (!file || !base || base.alias) continue
+      const rows = await this.labRowsOf(file.path)
+      for (const row of rows) all.push({ ...row, entry: entryId(key.slice(0, -5)), date: (row.at || base.date || '').slice(0, 10), title: base.title || '' })
+    }
+    const codes = new Set(all.filter(r => r.key === wanted && r.npu).map(r => r.npu))
+    const seen = new Set()
+    const results = all
+      .filter(r => r.key === wanted || (r.npu && codes.has(r.npu)))
+      .filter(r => { const id = `${r.entry}|${r.key}|${r.at}|${r.value}`; return !seen.has(id) && seen.add(id) })
+      .sort((a, b) => a.at.localeCompare(b.at) || a.date.localeCompare(b.date))
+    if (!results.length) return { name: '', results: [] }
+    const latest = results.at(-1)
+    return {
+      name: latest.name, unit: latest.unit, reference: latest.reference,
+      results: results.map(({ at, date, value, number, abnormal, reference, entry, title, name }) => ({ at, date, value, number, abnormal, reference, entry, title, name })),
+    }
+  }
+
+  async labRowsOf(path) {
+    const { mtimeMs } = await stat(path)
+    const cached = this.labs.get(path)
+    if (cached?.mtimeMs === mtimeMs) return cached.rows
+    const html = await readFile(path, 'utf8')
+    const rows = html.includes('cumulative-link') ? labRows(html) : []
+    this.labs.set(path, { mtimeMs, rows })
+    return rows
   }
 
   /** Entries whose text contains every word of the query (case-insensitive). */

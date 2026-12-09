@@ -10,6 +10,10 @@ small web page. Run it again later and only new entries are fetched.
   entry's facts) and a PDF printed from it, with searchable text.
 - The web page has two tabs: **Läs journalen** (browse by year and type, search
   the text, open the PDF) and **Hämta från 1177** (log in and download).
+- Lab results: an analysis name or its "Graf" link in a saved entry opens that
+  analysis over time, built from every saved entry: a chart with the reference
+  interval and a table of all results. 1177's own versions of these links need
+  a login there and do not work in a saved copy.
 
 ```
 <JOURNAL_DIR>/<YYYYMMDD-XXXX>/.journal-index.json

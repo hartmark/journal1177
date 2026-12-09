@@ -3,7 +3,10 @@ import { createReadStream } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { timingSafeEqual, createHash } from 'node:crypto'
 import { withScreenStyle } from './render.mjs'
+import { linkEntry } from './lab.mjs'
 
+/** What a saved entry may do, in the reader's iframe and when opened directly. */
+export const ENTRY_SANDBOX = 'allow-top-navigation-by-user-activation allow-popups allow-popups-to-escape-sandbox'
 const PAGE = new URL('../public/index.html', import.meta.url)
 const same = (a, b) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest())
 
@@ -62,7 +65,7 @@ export function createServer(session, { origin = null, library = null, auth = nu
         return send(200, await actions[url.pathname]())
       }
 
-      // Reading: /api/journals, /api/journals/<pnr>[?q=], /api/journals/<pnr>/<id>.(html|pdf)
+      // Reading: /api/journals, /api/journals/<pnr>[?q=], /api/journals/<pnr>/<id>.(html|pdf), /api/journals/<pnr>/lab/<analysis>
       if (req.method === 'GET' && library && url.pathname.startsWith('/api/journals')) {
         const parts = url.pathname.split('/').slice(3).map(decodeURIComponent)
         if (parts.length === 0 || (parts.length === 1 && parts[0] === '')) return send(200, await library.journals())
@@ -72,14 +75,21 @@ export function createServer(session, { origin = null, library = null, auth = nu
           const entries = q ? await library.search(pnr, q) : await library.entries(pnr)
           return entries ? send(200, entries) : send(404, { error: 'NOT_FOUND' })
         }
+        if (parts.length === 3 && file === 'lab') {
+          const name = parts[2]
+          if (!name || name.length > 200) return send(404, { error: 'NOT_FOUND' })
+          const lab = await library.lab(pnr, name)
+          return lab ? send(200, lab) : send(404, { error: 'NOT_FOUND' })
+        }
         const match = parts.length === 2 && /^([0-9a-f]{16})\.(html|pdf)$/.exec(file || '')
         const found = match && await library.file(pnr, match[1], match[2])
         if (!found) return send(404, { error: 'NOT_FOUND' })
         res.statusCode = 200
         if (match[2] === 'html') {
-          // A saved entry is inert: no scripts, no requests, sandboxed even when opened directly.
-          headers('text/html; charset=utf-8', { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" })
-          res.end(withScreenStyle(await readFile(found.path, 'utf8')))
+          // A saved entry is inert: no scripts, no requests, sandboxed even when opened directly. Its
+          // only ways out are a click: a lab link to the reader's own view, or an external link in a new tab.
+          headers('text/html; charset=utf-8', { 'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox ${ENTRY_SANDBOX}` })
+          res.end(linkEntry(withScreenStyle(await readFile(found.path, 'utf8'))))
           return
         } else {
           headers('application/pdf', { 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(found.name)}` })
