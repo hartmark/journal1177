@@ -65,7 +65,7 @@ export function createServer(session, { origin = null, library = null, auth = nu
         return send(200, await actions[url.pathname]())
       }
 
-      // Reading: /api/journals, /api/journals/<pnr>[?q=], /api/journals/<pnr>/<id>.(html|pdf), /api/journals/<pnr>/lab/<analysis>
+      // Reading: /api/journals, /api/journals/<pnr>[?q=], /api/journals/<pnr>/<id>.(html|pdf), /api/journals/<pnr>/lab/<analysis>, /api/journals/<pnr>/<id>/files/<n>
       if (req.method === 'GET' && library && url.pathname.startsWith('/api/journals')) {
         const parts = url.pathname.split('/').slice(3).map(decodeURIComponent)
         if (parts.length === 0 || (parts.length === 1 && parts[0] === '')) return send(200, await library.journals())
@@ -80,6 +80,16 @@ export function createServer(session, { origin = null, library = null, auth = nu
           if (!name || name.length > 200) return send(404, { error: 'NOT_FOUND' })
           const lab = await library.lab(pnr, name)
           return lab ? send(200, lab) : send(404, { error: 'NOT_FOUND' })
+        }
+        if (parts.length === 4 && parts[2] === 'files' && /^\d{1,3}$/.test(parts[3])) {
+          const found = await library.attachment(pnr, file, Number(parts[3]))
+          if (!found) return send(404, { error: 'NOT_FOUND' })
+          // Only types a browser shows without running anything open in it; the rest are downloaded.
+          const type = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif' }[/\.([a-z]+)$/i.exec(found.name)?.[1].toLowerCase()]
+          res.statusCode = 200
+          headers(type || 'application/octet-stream', { 'Content-Disposition': `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(found.name)}` })
+          createReadStream(found.path).on('error', () => res.destroy()).pipe(res)
+          return
         }
         const match = parts.length === 2 && /^([0-9a-f]{16})\.(html|pdf)$/.exec(file || '')
         const found = match && await library.file(pnr, match[1], match[2])

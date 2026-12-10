@@ -46,6 +46,9 @@ export function safeSegment(raw, fallback = 'namnlös') {
 
 const INDEX = '.journal-index.json'
 
+/** Whether an index key is an entry of its own, not the HTML twin or an attachment of one. */
+export const isEntryKey = key => !/:html$|:file:/.test(key)
+
 /**
  * The folder of one person: <root>/<personnummer>/. Its index records every downloaded item by a
  * stable key, so the next run fetches only what is new.
@@ -69,7 +72,7 @@ export class PersonStore {
   has(key) { return Object.hasOwn(this.index.items, key) }
   /** The key of the first saved item whose field equals value, or null. */
   findBy(field, value) {
-    for (const [key, item] of Object.entries(this.index.items)) if (!item.alias && item[field] === value && !key.endsWith(':html')) return key
+    for (const [key, item] of Object.entries(this.index.items)) if (!item.alias && item[field] === value && isEntryKey(key)) return key
     return null
   }
   /** Whether the same bytes were already saved under another key (a note listed twice). */
@@ -98,6 +101,15 @@ export class PersonStore {
   /** Record a key without a file of its own (its bytes were saved under another key). */
   async alias(key, meta = {}) {
     this.index.items[key] = { alias: true, savedAt: new Date().toISOString(), ...meta }
+    await this.flush()
+  }
+  /** The saved entries whose key starts with prefix: the versions of one inbox thread. */
+  versions(prefix) {
+    return Object.entries(this.index.items).filter(([key, item]) => key.startsWith(prefix) && isEntryKey(key) && !item.alias).map(([key]) => key)
+  }
+  /** Mark earlier versions as replaced by another entry: their files stay, the reader shows the new one. */
+  async supersede(keys, by) {
+    for (const key of keys) this.index.items[key].supersededBy = by
     await this.flush()
   }
   async flush() {

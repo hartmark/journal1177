@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { labRows, analysisKey } from './lab.mjs'
+import { isEntryKey } from './store.mjs'
 
 const PNR = /^\d{8}-\d{4}$/
 const ENTRY = /^[0-9a-f]{16}$/
@@ -37,10 +38,11 @@ export class Library {
     if (!index?.items) return null
     const items = index.items
     return Object.entries(items)
-      .filter(([key, item]) => !item.alias && !key.endsWith(':html') && item.path)
+      .filter(([key, item]) => !item.alias && !item.supersededBy && isEntryKey(key) && item.path)
       .map(([key, item]) => ({
         id: entryId(key), date: item.date || '', type: item.type || '', category: item.category || '',
         title: item.title || '', unit: item.unit || '', html: !!items[`${key}:html`]?.path, pdf: /\.pdf$/i.test(item.path),
+        files: this.attachmentKeys(items, key).map(k => items[k].name || items[k].path.split('/').pop()),
       }))
       .sort((a, b) => b.date.localeCompare(a.date) || a.category.localeCompare(b.category))
   }
@@ -50,8 +52,21 @@ export class Library {
     if (!PNR.test(pnr) || !ENTRY.test(id) || !['pdf', 'html'].includes(kind)) return null
     const index = await this.index(pnr)
     if (!index?.items) return null
-    const key = Object.keys(index.items).find(k => !k.endsWith(':html') && entryId(k) === id)
+    const key = Object.keys(index.items).find(k => isEntryKey(k) && entryId(k) === id)
     return key ? this.inside(pnr, index.items[kind === 'html' ? `${key}:html` : key]) : null
+  }
+
+  attachmentKeys(items, key) {
+    return Object.keys(items).filter(k => k.startsWith(`${key}:file:`) && items[k].path)
+  }
+
+  /** An entry's nth attached file: { path, name }, or null. */
+  async attachment(pnr, id, n) {
+    if (!PNR.test(pnr) || !ENTRY.test(id) || !Number.isInteger(n) || n < 0) return null
+    const index = await this.index(pnr)
+    if (!index?.items) return null
+    const key = Object.keys(index.items).find(k => isEntryKey(k) && entryId(k) === id)
+    return key ? this.inside(pnr, index.items[this.attachmentKeys(index.items, key)[n]]) : null
   }
 
   inside(pnr, item) {

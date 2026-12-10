@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { allowedUrl } from './browser.mjs'
 import { captureFile } from './capture.mjs'
 import { collectJournal } from './journal.mjs'
+import { collectInbox } from './inbox.mjs'
 
 /**
  * Development only (JOURNAL_DEBUG=1): a loopback-only interface inside the container for mapping
@@ -90,7 +91,7 @@ export function startDebugServer(session, { port = 9090, dir = null, root = '/jo
     async collect(page, { limit = 3, module = null, into = root }) {
       const run = module ? (await import(`${join(dir, module)}?t=${Date.now()}`)).collectJournal : collectJournal
       session.progress = { persons: [], saved: 0, skipped: 0, failed: 0 }
-      await run({ page, session, alive: () => !!session.page, root: into, limit })
+      await run({ page, session, alive: () => !!session.page, root: into, limit, inbox: collectInbox })
       return { progress: session.progress, log: session.log.slice(-20).map(l => l.text) }
     },
     async trail() { return trail },

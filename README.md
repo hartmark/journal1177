@@ -6,6 +6,9 @@ small web page. Run it again later and only new entries are fetched.
 
 - One folder per journal the login can read: your own and every journal under
   "Växla journal" (for example a child's), named by personnummer.
+- Your own inbox at 1177 (messages and cases, archived ones too) is saved the same
+  way under `Inkorg`, with attached files. Nothing is marked read, archived or
+  deleted; a case you have not read yet is left until you have.
 - Each entry is saved twice: an HTML file (1177's own text with a header of the
   entry's facts) and a PDF printed from it, with searchable text.
 - The web page has two tabs: **Läs journalen** (browse by year and type, search
@@ -44,6 +47,16 @@ network off. About 650 entries take two minutes.
 Rows are keyed by type, date and overview label (numbered when identical),
 because 1177's row ids change with every login. An entry whose text was already
 saved under another key is recorded as an alias, not saved twice.
+
+### The inbox
+
+The login also covers e-tjanster.1177.se, whose inbox lists every thread as JSON
+(`GET /api/core/inbox/message`). A thread's text comes from the same API, or, when
+the thread is a case, from its page at arende.1177.se with its attachments. 1177's
+own page marks a message read with a separate request, which is never made here;
+the case service has no such request, so opening a case may mark it read, and
+unread cases are skipped. A thread with a new message or status is saved again in
+full; the earlier copy stays on disk but is no longer listed in the reader.
 
 ## Setup
 

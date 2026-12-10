@@ -172,7 +172,7 @@ export async function fetchEntry(page, id) {
 async function collectActive(page, { root, session, alive, limit, renderer }) {
   await page.goto(DASHBOARD, { waitUntil: 'domcontentloaded', timeout: 30_000 })
   const pnr = await awaitPerson(page, { alive })
-  if (!pnr) return
+  if (!pnr) return null
   const store = await new PersonStore(root, pnr).load()
   const person = { personnummer: pnr, rows: 0, saved: 0, skipped: 0, failed: 0 }
   session.progress.persons.push(person)
@@ -186,7 +186,7 @@ async function collectActive(page, { root, session, alive, limit, renderer }) {
   session.note(`${pnr}: ${rows.length} journaluppgifter, ${fresh.length} nya`)
   let done = 0, failedInRow = 0
   for (const row of fresh) {
-    if (!alive()) return
+    if (!alive()) return pnr
     if (limit && done >= limit) break
     done++
     const meta = { ...parseRowLabel(row.label), date: row.date, type: row.type }
@@ -220,24 +220,36 @@ async function collectActive(page, { root, session, alive, limit, renderer }) {
       }
     }
   }
+  return pnr
 }
 
 /**
  * Every journal this login can read: one's own, then each one under "Växla journal". Files go to
- * <root>/<personnummer>/<category>/; rows already in a person's index are not fetched again.
+ * <root>/<personnummer>/<category>/; rows already in a person's index are not fetched again. With
+ * `inbox` (collectInbox), one's own inbox follows.
  */
-export async function collectJournal({ page, session, alive, root, limit = 0 }) {
+export async function collectJournal({ page, session, alive, root, limit = 0, inbox = null }) {
   await page.goto(changeJournal(OWN_JOURNAL), { waitUntil: 'domcontentloaded', timeout: 30_000 })
   const others = await otherJournals(page)
   if (others.length) session.note(`${others.length} till journal${others.length > 1 ? 'er' : ''} under Växla journal`)
   const renderer = await createRenderer(page.context().browser())
+  // The inbox is another service at 1177: when it fails, the journals are still done.
+  const inboxOf = async personnummer => {
+    try { await inbox({ page, session, alive, root, limit, renderer, personnummer }) } catch (error) {
+      if (!alive()) return
+      session.progress.failed++
+      session.note('Inkorgen kunde inte hämtas; journalerna är klara')
+      console.warn('[journal] inbox failed', { code: error.code, name: error.name, message: String(error.message).slice(0, 200) })
+    }
+  }
   try {
-    await collectActive(page, { root, session, alive, limit, renderer })
+    const own = await collectActive(page, { root, session, alive, limit, renderer })
     for (const id of others) {
       if (!alive()) return
       await page.goto(changeJournal(id), { waitUntil: 'domcontentloaded', timeout: 30_000 })
       await collectActive(page, { root, session, alive, limit, renderer })
     }
+    if (inbox && own && alive()) await inboxOf(own)
   } finally {
     await renderer.close()
     // Leave 1177 on one's own journal, as a normal login starts.

@@ -26,7 +26,7 @@ export const SCREEN_STYLE = `/* journal1177:screen */
 @media screen and (prefers-color-scheme: dark) {
   body { background: #141816; color: #e6ebe8; }
   header { border-bottom-color: #6b7672; }
-  header dt, main h4, main .detail-title { color: #a9b4b0; }
+  header dt, main h4, main .detail-title, main .italic, main .sent { color: #a9b4b0; }
   main th, main td { border-color: #3a4440; }
   a { color: #6fb1e6; }
 }`
@@ -54,12 +54,17 @@ main p { margin: 2px 0 6px; white-space: pre-wrap; }
 main table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 9.5pt; }
 main th, main td { border: 1px solid #bbb; padding: 3px 5px; text-align: left; vertical-align: top; }
 main img, main svg { display: none; }
-[hidden], .iu-sr-only, .sr-only { display: none !important; }
+main id-card, main id-alert, main .message, main etj-citizen-inbox-thread-message, main etj-citizen-inbox-form-item-renderer, main etj-citizen-inbox-key-value, main etj-file-attachment-list-item { display: block; }
+main .message, main etj-citizen-inbox-thread-message { border-top: 1px solid #bbb; padding-top: 4px; margin-top: 14px; }
+main .message:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+main etj-citizen-inbox-form-item-renderer { margin: 6px 0; }
+main .font-bold { font-weight: 600; } main .italic, main .sent { color: #555; } main .whitespace-pre-wrap { white-space: pre-wrap; }
+[hidden], .iu-sr-only, .ids-sr-only, .sr-only { display: none !important; }
 `
 
 /** The standalone HTML file: a header with the entry's facts, then 1177's detail view. */
-export function entryDocument({ personnummer, date, category, title, unit, id, fetchedAt }, partial) {
-  const facts = [['Personnummer', personnummer], ['Datum', date], ['Typ', category], ['Rubrik', title], ['Vårdenhet', unit], ['Hämtad från 1177 Journalen', fetchedAt], ['Id', id]]
+export function entryDocument({ personnummer, date, category, title, unit, id, fetchedAt, status, source = '1177 Journalen' }, partial) {
+  const facts = [['Personnummer', personnummer], ['Datum', date], ['Typ', category], ['Rubrik', title], ['Vårdenhet', unit], ['Status', status], [`Hämtad från ${source}`, fetchedAt], ['Id', id]]
     .filter(([, value]) => value)
     .map(([label, value]) => `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>`).join('')
   return `<!doctype html>

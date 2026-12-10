@@ -3,6 +3,7 @@ import { createServer } from './server.mjs'
 import { startDebugServer } from './debug.mjs'
 import { Session } from './session.mjs'
 import { collectJournal } from './journal.mjs'
+import { collectInbox } from './inbox.mjs'
 import { Library } from './library.mjs'
 
 // Where journals are saved (one folder per personnummer). Set JOURNAL_DIR in .env.
@@ -12,7 +13,7 @@ const debug = process.env.JOURNAL_DEBUG === '1'
 const session = new Session({
   chromium,
   hold: debug && process.env.JOURNAL_HOLD === '1',
-  collect: context => collectJournal({ ...context, root, debugDir: debug ? process.env.JOURNAL_DEBUG_DIR || null : null }),
+  collect: context => collectJournal({ ...context, root, inbox: collectInbox, debugDir: debug ? process.env.JOURNAL_DEBUG_DIR || null : null }),
 })
 const auth = process.env.BASIC_AUTH_USER && process.env.BASIC_AUTH_PASSWORD
   ? { user: process.env.BASIC_AUTH_USER, password: process.env.BASIC_AUTH_PASSWORD } : null
