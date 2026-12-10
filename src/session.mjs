@@ -1,3 +1,4 @@
+import { awaitPerson } from './journal.mjs'
 import { onJournal, onLoginPage, openBrowser, qrLocator, sameDeviceUrl, startBankId } from './browser.mjs'
 
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000
@@ -70,6 +71,9 @@ export class Session {
       }
       this.launchUrl = null
       this.note('Inloggad')
+      // Let 1177 finish its own landing page: a navigation right after login can end the session.
+      if (!this.hold) await awaitPerson(page, { alive: current })
+      if (!current()) return
       if (this.hold) { this.state = 'exploring'; this.note('Felsökningsläge: webbläsaren hålls öppen'); return }
       this.state = 'collecting'
       await this.collect({ page, session: this, alive: current })

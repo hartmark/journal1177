@@ -60,10 +60,51 @@ export function contentHash(html) {
   return createHash('sha256').update(text).digest('hex')
 }
 
-/** The active journal's personnummer, from the hidden PDF header 1177 keeps on every page. */
-async function activePerson(page) {
-  const text = await page.locator('#active-person-pdf-info').first().textContent({ timeout: 10_000 }).catch(() => '')
-  return findPersonnummer(text)
+/** What a page is, for the log, without its contents: path, status and the size of what it shows. */
+async function pageFacts(page) {
+  return page.evaluate(() => ({
+    path: location.pathname, ready: document.readyState,
+    status: performance.getEntriesByType('navigation')[0]?.responseStatus,
+    text: document.body?.innerText.length, elements: document.querySelectorAll('*').length,
+    person: !!document.querySelector('#active-person-pdf-info'),
+  })).catch(error => ({ error: error.name }))
+}
+
+/**
+ * The active journal's personnummer, from the hidden PDF header 1177 keeps on every page. Waits for
+ * it, and throws an error telling a lost session from a changed page; null only when not alive.
+ */
+export async function awaitPerson(page, { alive = () => true, timeout = 45_000, retryAfter = 12_000 } = {}) {
+  const info = page.locator('#active-person-pdf-info').first()
+  const end = Date.now() + timeout
+  let path = '', host = '', loggedOut = false, nextTry = Date.now() + retryAfter
+  for (;;) {
+    if (!alive()) return null
+    const url = new URL(page.url())
+    path = url.pathname; host = url.hostname
+    loggedOut = /^\/LoggedOut(\/|$)/i.test(path) || /(^|\.)inera\.se$/.test(host)
+    if (loggedOut) break
+    const pnr = findPersonnummer(await info.textContent({ timeout: 1000 }).catch(() => ''))
+    if (pnr) return pnr
+    if (Date.now() >= end) break
+    // 1177 sometimes leaves a good login on a page without it: ask for the dashboard again.
+    if (Date.now() >= nextTry) {
+      console.warn('[journal] no personnummer yet, reloading the dashboard', await pageFacts(page))
+      await page.goto(DASHBOARD, { waitUntil: 'domcontentloaded', timeout: 15_000 }).catch(() => {})
+      nextTry = Date.now() + retryAfter
+    }
+    await page.waitForTimeout(500)
+  }
+  if (!alive()) return null
+  // Where 1177 left us, for the log: host and path only (no query), digits masked.
+  const where = `${host}${path}`.replace(/\d{5,}/g, '<n>')
+  console.warn('[journal] page at failure', await pageFacts(page))
+  const error = new Error(`${loggedOut ? 'logged out' : 'no personnummer'} at ${where}`)
+  error.code = loggedOut ? 'LOGGED_OUT' : 'LAYOUT_CHANGED'
+  error.userMessage = loggedOut
+    ? '1177 avslutade inloggningen. Kör igen.'
+    : `Hittade inget personnummer på Journalens sida (${path.replace(/\d{5,}/g, '<n>')}); 1177 kan ha ändrat sidan eller ha driftstörningar`
+  throw error
 }
 
 /** The other journals this login may read ("Växla journal"): ids, never -1 (one's own). */
@@ -130,12 +171,8 @@ export async function fetchEntry(page, id) {
 /** One journal (the active one): every overview row not already in that person's folder. */
 async function collectActive(page, { root, session, alive, limit, renderer }) {
   await page.goto(DASHBOARD, { waitUntil: 'domcontentloaded', timeout: 30_000 })
-  const pnr = await activePerson(page)
-  if (!pnr) {
-    const error = new Error('no personnummer'); error.code = 'LAYOUT_CHANGED'
-    error.userMessage = 'Hittade inget personnummer på Journalens sida; 1177 kan ha ändrat sidan'
-    throw error
-  }
+  const pnr = await awaitPerson(page, { alive })
+  if (!pnr) return
   const store = await new PersonStore(root, pnr).load()
   const person = { personnummer: pnr, rows: 0, saved: 0, skipped: 0, failed: 0 }
   session.progress.persons.push(person)

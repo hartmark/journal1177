@@ -56,7 +56,11 @@ export async function openBrowser(chromium) {
 }
 
 export const onLoginPage = page => /(^|\.)inera\.se$/.test(new URL(page.url()).hostname)
-export const onJournal = page => new URL(page.url()).hostname === 'journalen.1177.se'
+/** On Journalen itself; /AuthServices is the login's own redirect chain, not yet a session. */
+export const onJournal = page => {
+  const url = new URL(page.url())
+  return url.hostname === 'journalen.1177.se' && !/^\/AuthServices(\/|$)/i.test(url.pathname)
+}
 
 /** From Inera's method list to the BankID QR view. Returns once the QR image shows. */
 export async function startBankId(page) {
